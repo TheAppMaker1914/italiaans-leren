@@ -398,6 +398,21 @@ body {
     line-height: 1.5;
 }
 
+.review-summary {
+  background: #f5faf6;
+  border: 1px solid #dcebe0;
+  border-radius: 12px;
+  padding: 14px;
+  margin: 12px 0 20px;
+}
+.review-summary-item + .review-summary-item {
+  border-top: 1px solid #dcebe0;
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.review-summary-item h4 { margin: 4px 0 8px; }
+.review-summary-item p { margin: 6px 0; }
+.full-review-details { margin: 14px 0 20px; }
 </style>
 </head>
 
@@ -2277,6 +2292,28 @@ function getLessonVocabulary(groupLessons) {
     return vocabulary;
 }
 
+function createQuickLessonSummary(lesson) {
+    const holder = document.createElement("div");
+    holder.innerHTML = lesson.content || "";
+
+    const headings = [...holder.querySelectorAll("h3")]
+        .map(node => node.textContent.trim())
+        .filter(Boolean)
+        .slice(0, 3);
+    const explanations = [...holder.querySelectorAll("p")]
+        .map(node => node.textContent.replace(/\s+/g, " ").trim())
+        .filter(text => text.length > 25)
+        .slice(0, 2);
+
+    return `
+        <div class="review-summary-item">
+            <h4>${lesson.title}</h4>
+            ${headings.length ? `<p><strong>Onderwerpen:</strong> ${headings.join(" · ")}</p>` : ""}
+            ${explanations.map(text => `<p>${text}</p>`).join("")}
+        </div>
+    `;
+}
+
 function createReviewLesson(groupLessons, groupNumber) {
     const firstLessonNumber = (groupNumber - 1) * 5 + 1;
     const lastLessonNumber = firstLessonNumber + groupLessons.length - 1;
@@ -2309,6 +2346,13 @@ function createReviewLesson(groupLessons, groupNumber) {
         if (!translations.includes(task)) translations.push(task);
     }
 
+    const quickSummary = groupLessons.map((lesson, index) => `
+        <div class="review-summary-item">
+            <p class="small"><strong>Les ${firstLessonNumber + index}</strong></p>
+            ${createQuickLessonSummary(lesson)}
+        </div>
+    `).join("");
+
     const recap = groupLessons.map((lesson, index) => `
         <details>
             <summary><strong>Les ${firstLessonNumber + index}: ${lesson.title}</strong></summary>
@@ -2322,10 +2366,13 @@ function createReviewLesson(groupLessons, groupNumber) {
         topic: `Herhaling van les ${firstLessonNumber} tot en met ${lastLessonNumber}`,
         content: `
             <h3>Tijd om te herhalen! 📚</h3>
-            <p>In deze samenvattingsles herhaal je de belangrijkste onderwerpen uit de afgelopen vijf lessen.</p>
-            <p>Open de lessen hieronder om de uitleg en voorbeelden nog eens rustig door te nemen. Daarna maak je 10 meerkeuzevragen en 6 zinnen.</p>
-            <h3>Herhaling van de afgelopen lessen</h3>
-            ${recap}
+            <p>Hieronder vind je eerst een korte samenvatting van de belangrijkste onderwerpen uit de afgelopen vijf lessen.</p>
+            <h3>Korte samenvatting</h3>
+            <div class="review-summary">${quickSummary}</div>
+            <details class="full-review-details">
+                <summary><strong>Wil je de volledige uitleg van de lessen nog eens bekijken?</strong></summary>
+                ${recap}
+            </details>
             <h3>Daarna: 10 meerkeuzevragen en 6 vertaalzinnen</h3>
             <p>Je hebt minimaal 80% nodig bij de meerkeuzevragen om door te gaan naar de toets.</p>
         `,
@@ -2339,10 +2386,11 @@ function createCheckpointTest(groupLessons, groupNumber) {
     const lastLessonNumber = firstLessonNumber + groupLessons.length - 1;
     const questions = [];
 
-    // Drie vragen uit iedere les: samen precies vijftien vragen.
+    // Drie andere vragen uit iedere les dan in de samenvatting:
+    // de samenvatting gebruikt vraag 1 en 6; de toets gebruikt 3, 5 en 9.
     groupLessons.forEach(lesson => {
         const sourceQuestions = lesson.questions || [];
-        [1, 3, 7].forEach(questionIndex => {
+        [2, 4, 8].forEach(questionIndex => {
             if (sourceQuestions[questionIndex]) {
                 questions.push(sourceQuestions[questionIndex]);
             }
@@ -2350,7 +2398,12 @@ function createCheckpointTest(groupLessons, groupNumber) {
     });
 
     const vocabulary = getLessonVocabulary(groupLessons);
-    const wordQuestions = vocabulary.slice(0, 10);
+    // Kies woorden verspreid over de volledige woordenschat in plaats van
+    // steeds de eerste tien. Zo komen ook woorden uit latere lessen aan bod.
+    const wordQuestions = Array.from({ length: 10 }, (_, index) => {
+        const vocabularyIndex = Math.floor((index + 0.5) * vocabulary.length / 10);
+        return vocabulary[vocabularyIndex];
+    }).filter(Boolean);
 
     return {
         type: "checkpoint-test",
